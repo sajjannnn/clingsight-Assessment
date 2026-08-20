@@ -1,0 +1,13 @@
+{
+  "name": "clinsight-openseo-showcase",
+  "version": "0.1.0",
+  "description": "Node MCP integration showcase: self-hosted OpenSEO consumed by Content Engine's stack over MCP (streamable HTTP).",
+  "type": "module",
+  "main": "mcp-client.mjs",
+  "scripts": {
+    "demo": "node showcase-workflow.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.0"
+  }
+}
