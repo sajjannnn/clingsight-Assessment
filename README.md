@@ -44,6 +44,50 @@
 - APIs: MCP is the only public integration surface, with 34 typed tools: keyword research, SERP, domain overview, backlinks, rank tracker, site audit, GSC, GA4, and local SEO. There is no public REST API; the MIT fork allows adding routes. Raw DataForSEO endpoints used: dataforseo_labs, serp/google/organic, backlinks, business_data, ai_optimization (llm_mentions, llm_responses), and on_page/lighthouse.
 - Hosting requirements: Cloudflare free plan (Worker, D1 5GB, KV 2x1GB, R2 10GB with a card on file, Access up to 50 users, built-in observability). Docker self-hosting was also validated locally as a fallback. Deploy requires Node 22.6+ and pnpm.
 
+## Integration Approach
+
+How OpenSEO plugs into Content Engine, and how each feature maps to a module.
+
+**Integration surface**
+
+- OpenSEO has no REST API. MCP is the only interface — 34 typed tools, validated with a live probe (connected to `/mcp` over streamable HTTP, discovered all tools, executed calls: `whoami`, project creation, rank-tracker setup, keyword save).
+- Content Engine's Node backend connects to the MCP endpoint over streamable HTTP using the `@modelcontextprotocol/sdk` — the same pattern as the validated probe, in Node. No REST shim, no proxy code.
+- OpenSEO self-hosts on Cloudflare behind the Access gate (team emails only, OAuth). Content Engine's agents call MCP tools directly and data lands in the team's dashboards.
+- Caching is free: OpenSEO's R2 cache absorbs repeat reads. We never call DataForSEO directly — that bypasses the cache and pays full price every time.
+- Isolation: OpenSEO version is pinned; all MCP calls sit in one module so the dependency stays swappable.
+
+**Architecture**
+
+```mermaid
+flowchart LR
+    CE[Content Engine<br/>Node backend] -->|MCP · streamable HTTP| MCP1[OpenSEO MCP<br/>34 typed tools]
+    MCP1 -->|OAuth · Cloudflare Access| OS[OpenSEO<br/>Cloudflare Worker]
+    OS -->|pay-per-query| DFS[(DataForSEO)]
+    OS -->|free · own OAuth| GSC[(Google Search Console)]
+    OS -->|free · own OAuth| GA[(GA4)]
+```
+
+**Wiring map (feature to module)**
+
+| OpenSEO capability | Content Engine module | What changes |
+|---|---|---|
+| Keyword research | Topics, Keywords | Volume/KD/intent on Reddit topics + GSC keywords → prioritized backlog |
+| Rank tracking | Keywords | Weekly position snapshots, winners/losers detected |
+| Backlinks | Sites, Health | Link profiles, PBN-risk flags |
+| Domain overview | Topics | Competitor gap analysis → content briefs |
+| Site audit | Health | Crawl issues with fix instructions |
+| Local SEO | Sites | GBP, reviews, Maps ranks per clinic |
+
+**Scheduling**
+
+- New job types in the existing Cron Runs: keyword refresh, rank checks, backlink scans, audit runs, local checks.
+- Per-client cost metering on every run; failure alerts (token expiry, API errors) to the team.
+
+**Effort**
+
+- Per workflow: 2-4 hours of wiring. First three workflows (keyword research, backlinks, GSC reads) land in Phase 2 of the roadmap; rank tracking, audits, and local SEO in Phase 3. Full roll-out: one month.
+- If REST is ever needed (server-to-server report sync), fork OpenSEO — MIT — and add routes. Not needed now.
+
 ## Cost Analysis
 
 One-time engineering cost
